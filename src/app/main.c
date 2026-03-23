@@ -241,6 +241,13 @@ void SystemClock_Init(void)
 	SystemCoreClockUpdate();
 }
 
+void BL_Delay(uint32_t ms)
+{
+	/* Simple busy-wait loop for delay (not accurate, but sufficient for logging) */
+	for (volatile uint32_t i = 0; i < ms * 1000; i++)
+		;
+}
+
 /*******************************************************************************
  * Code
  ******************************************************************************/
@@ -257,9 +264,15 @@ int bootloader(void)
 	/* Initialize system clock and peripherals */
 	SystemClock_Init();
 
+	/* Short delay to allow peripherals to stabilize */
+	BL_Delay(1000);
+
 	BL_UART_INIT();
 	BL_LED_INIT();
 	BL_LOG("[BL] INIT: Initialization SUCCESSFUL, Bootloader started\r\n");
+
+	/* Short delay to allow peripherals to stabilize */
+	BL_Delay(5000);
 
 	/* Main loop */
 	while (1)
