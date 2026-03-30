@@ -107,7 +107,7 @@ typedef struct __attribute__((packed)) {
 	uint32_t bl_size_of_new_firmware; /**< Size of the new firmware image in
 										 bytes. */
 	uint32_t bl_boot_flags; /**< Combination of @ref bl_flags_t values. */
-	uint32_t bl_crc[2];		/**< CRC-32 checksums (packet / file). */
+	uint8_t bl_crc[4];		/**< CRC-32 checksums (packet / file). */
 } bl_boot_info_t;
 
 /**
@@ -146,7 +146,7 @@ typedef struct __attribute__((packed)) {
 	uint8_t len;			  /**< Length of the last received payload chunk. */
 	uint8_t payload_side;  /**< Active buffer half (0 = first, 1 = second). */
 	uint8_t status_sector; /**< IAP status code of the last sector operation. */
-	uint8_t crc[2];		   /**< Stored CRC bytes. */
+	uint8_t crc[4];		   /**< Stored CRC bytes. */
 } bl_t;
 
 /*******************************************************************************

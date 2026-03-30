@@ -145,6 +145,8 @@ QueueHandle_t queue_mav_hb;
 // QueueSets
 QueueSetHandle_t queueset_mav;
 
+volatile UAVCAN_NODE_MODE current_node_mode = UAVCAN_NODE_MODE_INITIALIZATION;
+
 /*******************************************************************************
  * Prototypes
  ******************************************************************************/
@@ -309,8 +311,8 @@ int main()
 
 static void timer_blinky_cb(TimerHandle_t xTimer)
 {
-	HAL_GPIO_SetPinValue(GPIO_HAL_INSTANCE_3, 25,
-						 !HAL_GPIO_GetPinValue(GPIO_HAL_INSTANCE_3, 25));
+	HAL_GPIO_SetPinValue(GPIO_HAL_INSTANCE_3, 26,
+						 !HAL_GPIO_GetPinValue(GPIO_HAL_INSTANCE_3, 26));
 }
 
 /* ============================ Private Functions =========================== */

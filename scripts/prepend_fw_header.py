@@ -29,6 +29,13 @@ import sys
 BL_MAGIC = 0x505442 #BTP
 HEADER_SIZE = 64
 
+# project-name → device_id mapping
+DEVICE_ID_MAP = {
+    "Bootloader-main": 1,
+    "gwsky": 25,   # MAV_COMP_ID_USER1
+    "gwgnd": 1,    # MAV_COMP_ID_AUTOPILOT1
+}
+
 CRC32_TABLE = [
     0x00000000, 0x77073096, 0xEE0E612C, 0x990951BA, 0x076DC419, 0x706AF48F,
     0xE963A535, 0x9E6495A3, 0x0EDB8832, 0x79DCB8A4, 0xE0D5E91E, 0x97D2D988,
@@ -123,8 +130,8 @@ def main():
         description="Prepend a 64-byte firmware header to a .bin file.")
     parser.add_argument("input", help="Input raw .bin file")
     parser.add_argument("output", help="Output .bin file with header")
-    parser.add_argument("--device-id", type=int, default=1,
-                        help="Target device ID (default: 1)")
+    parser.add_argument("--device-id", type=int, default=None,
+                        help="Override device ID (auto-detected from project name)")
     parser.add_argument("--version", default="0.0.0",
                         help="Firmware version, e.g. v1.2.3")
     parser.add_argument("--git-hash", default="00000000",
@@ -135,10 +142,24 @@ def main():
                         help="Project name (max 16 chars)")
     args = parser.parse_args()
 
+    if args.device_id is not None:
+        device_id = args.device_id
+    else:
+        name_lower = args.project_name.lower()
+        device_id = None
+        for key, did in DEVICE_ID_MAP.items():
+            if key in name_lower:
+                device_id = did
+                break
+        if device_id is None:
+            sys.exit(f"Error: cannot detect device_id from project name "
+                     f"'{args.project_name}'. Use --device-id or a name "
+                     f"containing one of: {', '.join(DEVICE_ID_MAP.keys())}")
+
     with open(args.input, "rb") as f:
         firmware = f.read()
 
-    header = build_header(args.device_id, args.version,
+    header = build_header(device_id, args.version,
                           args.git_hash, args.git_tag,
                           args.project_name, firmware)
 
@@ -147,7 +168,7 @@ def main():
         f.write(firmware)
 
     print(f"[fw_header] {args.output}")
-    print(f"  device_id : {args.device_id}")
+    print(f"  device_id : {device_id}")
     print(f"  version   : {args.version}")
     print(f"  git_hash  : {args.git_hash}")
     print(f"  git_tag   : {args.git_tag}")

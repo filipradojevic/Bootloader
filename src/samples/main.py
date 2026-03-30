@@ -26,7 +26,7 @@ mav = mavlink2.MAVLink(None)
 mav.srcSystem    = 0
 mav.srcComponent = 76
 
-file_path = "C:\\Users\\btp03\\Desktop\\test\\Bootloader-main\\build\\Bootloader-main-red.bin"
+file_path = "C:\\Users\\btp03\\Desktop\\test\\Bootloader-main\\build\\Bootloader-main-green.bin"
 
 with open(file_path, "rb") as f:
     file_data = f.read()

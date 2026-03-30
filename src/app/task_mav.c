@@ -20,8 +20,8 @@
 
 /* Peripherals */
 #include "bl.h"
+#include "common.h"
 #include "gpio.h"
-
 #include "main.h"
 
 /* External hardware drivers */
@@ -44,7 +44,7 @@
 #define MAV_HB_PERIOD_MS 1000
 
 /* MAVLink gateway sky track count */
-#define MAV_GW_SKY_TRACK_COUNT 28
+#define MAV_GW_SKY_TRACK_COUNT 29
 
 /* MAVLink ground station helicopter application track count */
 #define MAV_HELI_TRACK_COUNT 6
@@ -232,6 +232,10 @@ static const mav_track_t mav_gw_sky_tracks[MAV_GW_SKY_TRACK_COUNT] = {
 	 .sysid = bb_mav_sysid,
 	 .compid = bb_mav_compid},
 
+	{.msgid = MAVLINK_MSG_ID_FILE_TRANSFER_PROTOCOL,
+	 .sysid = gw_sky_mav_sysid,
+	 .compid = gw_sky_mav_compid},
+
 	{.msgid = MAVLINK_MSG_ID_AUTOPILOT_VERSION,
 	 .sysid = bb_mav_sysid,
 	 .compid = bb_mav_compid},
@@ -399,6 +403,8 @@ const uint32_t crc32_table[256] = {
 	0x54de5729, 0x23d967bf, 0xb3667a2e, 0xc4614ab8, 0x5d681b02, 0x2a6f2b94,
 	0xb40bbe37, 0xc30c8ea1, 0x5a05df1b, 0x2d02ef8d};
 
+extern volatile UAVCAN_NODE_MODE current_node_mode;
+
 /*******************************************************************************
  * Prototypes
  ******************************************************************************/
@@ -560,6 +566,8 @@ void task_mav(void* arg)
 	/* start heartbeat timer */
 	xTimerStart(timer_mav_hb, 0);
 
+	current_node_mode = UAVCAN_NODE_MODE_OPERATIONAL;
+
 	for (;;) {
 		queue_member = xQueueSelectFromSet(queueset_mav, portMAX_DELAY);
 
@@ -591,7 +599,7 @@ void task_mav(void* arg)
 #if MISSION_PLANNER_UART_TRANSPORT_LAYER || MISSION_PLANNER_UDP_TRANSPORT_LAYER
 
 			mav_send(&mav_gs_mp_handle, &msg_gs_mp);
-			// mav_send(&mav_heli_handle, &msg);
+			mav_send(&mav_heli_handle, &msg);
 
 #endif
 
@@ -624,9 +632,9 @@ static void mav_gw_sky_recv_cb(mav_t* mav, mavlink_message_t* msg, void* arg)
 			mavlink_msg_heartbeat_encode(gw_sky_mav_sysid, gw_sky_mav_compid,
 										 &tx_msg, &data);
 
-			HAL_GPIO_SetPinValue(
-				GPIO_HAL_INSTANCE_3, 25,
-				!HAL_GPIO_GetPinValue(GPIO_HAL_INSTANCE_3, 25));
+			// HAL_GPIO_SetPinValue(
+			// 	GPIO_HAL_INSTANCE_3, 25,
+			// 	!HAL_GPIO_GetPinValue(GPIO_HAL_INSTANCE_3, 25));
 
 			mav_send(&mav_heli_handle, &tx_msg);
 
@@ -954,12 +962,12 @@ static void mav_gw_sky_recv_cb(mav_t* mav, mavlink_message_t* msg, void* arg)
 		mavlink_msg_file_transfer_protocol_decode(msg, &data);
 
 		mavlink_msg_file_transfer_protocol_encode_chan(
-			dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0, &tx_msg, &data);
+			msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
 
 		mav_send(&mav_heli_handle, &tx_msg);
 
 		mavlink_msg_file_transfer_protocol_encode_chan(
-			dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_3, &tx_msg_mp, &data);
+			msg->sysid, msg->compid, MAVLINK_COMM_3, &tx_msg_mp, &data);
 
 #if MISSION_PLANNER_UART_TRANSPORT_LAYER || MISSION_PLANNER_UDP_TRANSPORT_LAYER
 
@@ -1004,174 +1012,467 @@ static void mav_gs_recv_cb(mav_t* mav, mavlink_message_t* msg, void* arg)
 
 	xSemaphoreTake(mutex_mav, portMAX_DELAY);
 
-	switch (msg->msgid) {
+	switch (current_node_mode) {
 
-	case MAVLINK_MSG_ID_HEARTBEAT: {
+	/* ======================== OPERATIONAL =========================== */
+	case UAVCAN_NODE_MODE_OPERATIONAL: {
+		switch (msg->msgid) {
 
-		mavlink_heartbeat_t data;
+		case MAVLINK_MSG_ID_HEARTBEAT: {
 
-		mavlink_msg_heartbeat_decode(msg, &data);
+			mavlink_heartbeat_t data;
 
-		break;
-	}
-	case MAVLINK_MSG_ID_LISUM_MANUAL_CTRL_HORNET: {
-		/* route lisum manual control hornet */
-		mavlink_lisum_manual_ctrl_hornet_t data;
+			mavlink_msg_heartbeat_decode(msg, &data);
 
-		mavlink_msg_lisum_manual_ctrl_hornet_decode(msg, &data);
+			break;
+		}
+		case MAVLINK_MSG_ID_LISUM_MANUAL_CTRL_HORNET: {
+			/* route lisum manual control hornet */
+			mavlink_lisum_manual_ctrl_hornet_t data;
 
-		mavlink_msg_lisum_manual_ctrl_hornet_encode_chan(
-			msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+			mavlink_msg_lisum_manual_ctrl_hornet_decode(msg, &data);
 
-		mav_send(&mav_gw_sky_handle, &tx_msg);
+			mavlink_msg_lisum_manual_ctrl_hornet_encode_chan(
+				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
 
-		break;
-	}
-	case MAVLINK_MSG_ID_COMMAND_LONG: {
-		/* route command long */
-		mavlink_command_long_t data;
+			mav_send(&mav_gw_sky_handle, &tx_msg);
 
-		mavlink_msg_command_long_decode(msg, &data);
+			break;
+		}
+		case MAVLINK_MSG_ID_COMMAND_LONG: {
+			/* route command long */
+			mavlink_command_long_t data;
 
-		if (data.command == MAV_CMD_REQUEST_MESSAGE) {
+			mavlink_msg_command_long_decode(msg, &data);
 
-			if ((uint16_t)data.param1 ==
-				MAVLINK_MSG_ID_COMPONENT_INFORMATION_BASIC) {
+			if (data.command == MAV_CMD_REQUEST_MESSAGE) {
 
-				mavlink_message_t reply_msg;
+				if ((uint16_t)data.param1 ==
+					MAVLINK_MSG_ID_COMPONENT_INFORMATION_BASIC) {
 
-				mavlink_component_information_basic_t reply_info;
+					mavlink_message_t reply_msg;
 
-				reply_info = make_comp_info_basic();
+					mavlink_component_information_basic_t reply_info;
 
-				mavlink_msg_component_information_basic_encode_chan(
-					dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0, &reply_msg,
-					&reply_info);
+					reply_info = make_comp_info_basic();
 
-				mav_send(&mav_heli_handle, &reply_msg);
+					mavlink_msg_component_information_basic_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg, &reply_info);
 
-			} else if ((uint16_t)data.param1 ==
-					   MAVLINK_MSG_ID_AUTOPILOT_VERSION) {
+					mav_send(&mav_heli_handle, &reply_msg);
 
-				mavlink_message_t reply_msg_heli;
+				} else if ((uint16_t)data.param1 ==
+						   MAVLINK_MSG_ID_AUTOPILOT_VERSION) {
 
-				mavlink_autopilot_version_t reply_info;
+					mavlink_message_t reply_msg_heli;
 
-				reply_info = make_autopilot_version();
+					mavlink_autopilot_version_t reply_info;
 
-				mavlink_msg_autopilot_version_encode_chan(
-					dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
-					&reply_msg_heli, &reply_info);
+					reply_info = make_autopilot_version();
 
-				mav_send(&mav_heli_handle, &reply_msg_heli);
+					mavlink_msg_autopilot_version_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg_heli, &reply_info);
+
+					mav_send(&mav_heli_handle, &reply_msg_heli);
+				}
 			}
+
+			else if (data.command == MAV_CMD_DO_SET_MODE) {
+				if (data.param1 == MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) {
+					switch ((uint8_t)data.param2) {
+					case 0:
+						current_node_mode = UAVCAN_NODE_MODE_OPERATIONAL;
+						break;
+					case 1:
+						current_node_mode = UAVCAN_NODE_MODE_INITIALIZATION;
+						break;
+					case 2:
+						current_node_mode = UAVCAN_NODE_MODE_MAINTENANCE;
+						break;
+					case 3:
+						current_node_mode = UAVCAN_NODE_MODE_SOFTWARE_UPDATE;
+						break;
+					default:
+						break;
+					}
+				}
+			}
+
+			mavlink_message_t tx_msg;
+
+			mavlink_msg_command_long_encode_chan(
+				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+
+			mav_send(&mav_gw_sky_handle, &tx_msg);
+
+			break;
+		}
+		case MAVLINK_MSG_ID_FILE_TRANSFER_PROTOCOL: {
+			mavlink_file_transfer_protocol_t data;
+
+			mavlink_msg_file_transfer_protocol_decode(msg, &data);
+
+			mavlink_msg_file_transfer_protocol_encode_chan(
+				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+
+			mav_send(&mav_gw_sky_handle, &tx_msg);
+
+			break;
+		}
+		case MAVLINK_MSG_ID_NAMED_VALUE_FLOAT: {
+			mavlink_named_value_float_t data;
+
+			mavlink_msg_named_value_float_decode(msg, &data);
+
+			mavlink_msg_named_value_float_encode_chan(
+				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+
+			mav_send(&mav_gw_sky_handle, &tx_msg);
+			break;
 		}
 
-		else if (data.command == MAV_CMD_DO_SET_MODE) {
-			if (data.param1 == MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) {
+		default:
+			break;
+		}
 
-				mavlink_message_t tx_msg;
+		break; // case OPERATIONAL
+	} // UAVCAN_NODE_MODE_OPERATIONAL
 
-				mavlink_msg_autopilot_version_encode_chan(
-					dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0, &tx_msg,
-					&data);
+	/* ======================== MAINTENANCE =========================== */
+	case UAVCAN_NODE_MODE_MAINTENANCE: {
+
+		switch (msg->msgid) {
+
+		case MAVLINK_MSG_ID_COMMAND_LONG: {
+			/* route command long */
+			mavlink_command_long_t data;
+
+			mavlink_msg_command_long_decode(msg, &data);
+
+			if (data.command == MAV_CMD_REQUEST_MESSAGE) {
+
+				if ((uint16_t)data.param1 ==
+					MAVLINK_MSG_ID_COMPONENT_INFORMATION_BASIC) {
+
+					mavlink_message_t reply_msg;
+
+					mavlink_component_information_basic_t reply_info;
+
+					reply_info = make_comp_info_basic();
+
+					mavlink_msg_component_information_basic_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg, &reply_info);
+
+					mav_send(&mav_heli_handle, &reply_msg);
+
+				} else if ((uint16_t)data.param1 ==
+						   MAVLINK_MSG_ID_AUTOPILOT_VERSION) {
+
+					mavlink_message_t reply_msg_heli;
+
+					mavlink_autopilot_version_t reply_info;
+
+					reply_info = make_autopilot_version();
+
+					mavlink_msg_autopilot_version_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg_heli, &reply_info);
+
+					mav_send(&mav_heli_handle, &reply_msg_heli);
+				}
+			}
+
+			else if (data.command == MAV_CMD_DO_SET_MODE) {
+				if (data.param1 == MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) {
+
+					switch ((uint8_t)data.param2) {
+					case 0:
+						current_node_mode = UAVCAN_NODE_MODE_OPERATIONAL;
+						break;
+					case 1:
+						current_node_mode = UAVCAN_NODE_MODE_INITIALIZATION;
+						break;
+					case 2:
+						current_node_mode = UAVCAN_NODE_MODE_MAINTENANCE;
+						break;
+					case 3:
+						current_node_mode = UAVCAN_NODE_MODE_SOFTWARE_UPDATE;
+						break;
+					default:
+						break;
+					}
+				}
+			}
+
+			mavlink_message_t tx_msg;
+
+			mavlink_msg_command_long_encode_chan(
+				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+
+			mav_send(&mav_gw_sky_handle, &tx_msg);
+
+			break;
+		}
+		case MAVLINK_MSG_ID_FILE_TRANSFER_PROTOCOL: {
+			mavlink_file_transfer_protocol_t data;
+
+			mavlink_msg_file_transfer_protocol_decode(msg, &data);
+
+			mavlink_msg_file_transfer_protocol_encode_chan(
+				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+
+			mav_send(&mav_gw_sky_handle, &tx_msg);
+
+			break;
+		}
+
+		default:
+			break;
+		}
+
+		break; // case MAINTENANCE
+	} // UAVCAN_NODE_MODE_MAINTENANCE
+
+	/* ======================== SOFTWARE_UPDATE =========================== */
+	case UAVCAN_NODE_MODE_SOFTWARE_UPDATE: {
+		switch (msg->msgid) {
+
+		case MAVLINK_MSG_ID_COMMAND_LONG: {
+			/* route command long */
+			mavlink_command_long_t data;
+
+			mavlink_msg_command_long_decode(msg, &data);
+
+			if (data.command == MAV_CMD_REQUEST_MESSAGE) {
+
+				if ((uint16_t)data.param1 ==
+					MAVLINK_MSG_ID_COMPONENT_INFORMATION_BASIC) {
+
+					mavlink_message_t reply_msg;
+
+					mavlink_component_information_basic_t reply_info;
+
+					reply_info = make_comp_info_basic();
+
+					mavlink_msg_component_information_basic_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg, &reply_info);
+
+					mav_send(&mav_heli_handle, &reply_msg);
+
+				} else if ((uint16_t)data.param1 ==
+						   MAVLINK_MSG_ID_AUTOPILOT_VERSION) {
+
+					mavlink_message_t reply_msg_heli;
+
+					mavlink_autopilot_version_t reply_info;
+
+					reply_info = make_autopilot_version();
+
+					mavlink_msg_autopilot_version_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg_heli, &reply_info);
+
+					mav_send(&mav_heli_handle, &reply_msg_heli);
+				}
+			}
+
+			else if (data.command == MAV_CMD_DO_SET_MODE) {
+				if (data.param1 == MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) {
+
+					switch ((uint8_t)data.param2) {
+					case 0:
+						current_node_mode = UAVCAN_NODE_MODE_OPERATIONAL;
+						break;
+					case 1:
+						current_node_mode = UAVCAN_NODE_MODE_INITIALIZATION;
+						break;
+					case 2:
+						current_node_mode = UAVCAN_NODE_MODE_MAINTENANCE;
+						break;
+					case 3:
+						current_node_mode = UAVCAN_NODE_MODE_SOFTWARE_UPDATE;
+						break;
+					default:
+						break;
+					}
+				}
+			}
+
+			mavlink_message_t tx_msg;
+
+			mavlink_msg_command_long_encode_chan(
+				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+
+			mav_send(&mav_gw_sky_handle, &tx_msg);
+
+			break;
+		}
+		case MAVLINK_MSG_ID_FILE_TRANSFER_PROTOCOL: {
+
+			mavlink_file_transfer_protocol_t data;
+
+			mavlink_msg_file_transfer_protocol_decode(msg, &data);
+
+			if (data.target_component != dev_mav_compid) {
+				mavlink_msg_file_transfer_protocol_encode(
+					msg->sysid, msg->compid, &tx_msg, &data);
 
 				mav_send(&mav_gw_sky_handle, &tx_msg);
+
+				break;
+			} else {
+
+				bl_status_t bl_status;
+
+				bl_status = bl_process_update(&bl, &data);
+
+				if (bl_status == BL_STATUS_SUCCESS) {
+					uint16_t seq =
+						(uint16_t)data.payload[SEQ_NUMBER] |
+						((uint16_t)data.payload[SEQ_NUMBER + 1] << 8);
+					seq += 1;
+					data.payload[SEQ_NUMBER] = (uint8_t)(seq & 0xFF);
+					data.payload[SEQ_NUMBER + 1] = (uint8_t)((seq >> 8) & 0xFF);
+
+					/* ACK -> Success with operation */
+					data.payload[OPCODE] = OP_RESPONSE_ACK;
+					data.payload[REQUEST_OPCODE] = OP_WRITE_FILE;
+
+					mavlink_msg_file_transfer_protocol_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0, &tx_msg,
+						&data);
+
+					mav_send(&mav_heli_handle, &tx_msg);
+				} else {
+					memset(&data, 0, sizeof(data));
+
+					switch (bl_status) {
+					case BL_STATUS_ERROR:
+						data.payload[REQUEST_OPCODE] = BL_STATUS_ERROR;
+						break;
+					case BL_STATUS_TIMEOUT:
+						data.payload[REQUEST_OPCODE] = BL_STATUS_TIMEOUT;
+						break;
+					case BL_STATUS_INVALID_CRC:
+						data.payload[REQUEST_OPCODE] = BL_STATUS_INVALID_CRC;
+						break;
+					default:
+						data.payload[REQUEST_OPCODE] = BL_STATUS_ERROR;
+						break;
+					}
+
+					/* NACK -> Unsuccessful with operation */
+					data.payload[OPCODE] = OP_RESPONSE_NAK;
+
+					mavlink_msg_file_transfer_protocol_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0, &tx_msg,
+						&data);
+
+					mav_send(&mav_heli_handle, &tx_msg);
+				}
+
+				if (bl.flags & BL_FLAG_REBOOT) {
+					/* Delay for a short period to allow the ACK to be sent
+					 * before rebooting */
+					for (volatile uint32_t i = 0; i < 1000000; i++)
+						;
+					/* Reboot the system*/
+					HAL_NVIC_SystemReset();
+				}
+
+				break;
 			}
 		}
 
-		mavlink_message_t tx_msg;
+		break; // case SOFTWARE_UPDATE
+		}
+	} // UAVCAN_NODE_MODE_SOFTWARE_UPDATE
 
-		mavlink_msg_command_long_encode_chan(msg->sysid, msg->compid,
-											 MAVLINK_COMM_0, &tx_msg, &data);
+	/* ======================== DEFAULT =========================== */
+	default: {
+		switch (msg->msgid) {
 
-		mav_send(&mav_gw_sky_handle, &tx_msg);
+		case MAVLINK_MSG_ID_COMMAND_LONG: {
+			/* route command long */
+			mavlink_command_long_t data;
 
-		break;
-	}
-	case MAVLINK_MSG_ID_FILE_TRANSFER_PROTOCOL: {
-		mavlink_file_transfer_protocol_t data;
+			mavlink_msg_command_long_decode(msg, &data);
 
-		mavlink_msg_file_transfer_protocol_decode(msg, &data);
+			if (data.command == MAV_CMD_REQUEST_MESSAGE) {
 
-		bl_status_t bl_status;
+				if ((uint16_t)data.param1 ==
+					MAVLINK_MSG_ID_COMPONENT_INFORMATION_BASIC) {
 
-		bl_status = bl_process_update(&bl, &data);
+					mavlink_message_t reply_msg;
 
-		if (bl_status == BL_STATUS_SUCCESS) {
-			uint16_t seq = (uint16_t)data.payload[SEQ_NUMBER] |
-						   ((uint16_t)data.payload[SEQ_NUMBER + 1] << 8);
-			seq += 1;
-			data.payload[SEQ_NUMBER] = (uint8_t)(seq & 0xFF);
-			data.payload[SEQ_NUMBER + 1] = (uint8_t)((seq >> 8) & 0xFF);
+					mavlink_component_information_basic_t reply_info;
 
-			/* ACK -> Success with operation */
-			data.payload[OPCODE] = OP_RESPONSE_ACK;
-			data.payload[REQUEST_OPCODE] = OP_WRITE_FILE;
+					reply_info = make_comp_info_basic();
 
-			mavlink_msg_file_transfer_protocol_encode_chan(
-				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
+					mavlink_msg_component_information_basic_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg, &reply_info);
 
-			mav_send(&mav_heli_handle, &tx_msg);
-		} else {
-			memset(&data, 0, sizeof(data));
+					mav_send(&mav_heli_handle, &reply_msg);
 
-			switch (bl_status) {
-			case BL_STATUS_ERROR:
-				data.payload[REQUEST_OPCODE] = BL_STATUS_ERROR;
-				break;
-			case BL_STATUS_TIMEOUT:
-				data.payload[REQUEST_OPCODE] = BL_STATUS_TIMEOUT;
-				break;
-			case BL_STATUS_INVALID_CRC:
-				data.payload[REQUEST_OPCODE] = BL_STATUS_INVALID_CRC;
-				break;
-			default:
-				data.payload[REQUEST_OPCODE] = BL_STATUS_ERROR;
-				break;
+				} else if ((uint16_t)data.param1 ==
+						   MAVLINK_MSG_ID_AUTOPILOT_VERSION) {
+
+					mavlink_message_t reply_msg_heli;
+
+					mavlink_autopilot_version_t reply_info;
+
+					reply_info = make_autopilot_version();
+
+					mavlink_msg_autopilot_version_encode_chan(
+						dev_mav_sysid, dev_mav_compid, MAVLINK_COMM_0,
+						&reply_msg_heli, &reply_info);
+
+					mav_send(&mav_heli_handle, &reply_msg_heli);
+				}
 			}
 
-			/* NACK -> Unsuccessful with operation */
-			data.payload[OPCODE] = OP_RESPONSE_NAK;
+			else if (data.command == MAV_CMD_DO_SET_MODE) {
+				if (data.param1 == MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) {
 
-			mavlink_msg_file_transfer_protocol_encode_chan(
+					switch ((uint8_t)data.param2) {
+					case 0:
+						current_node_mode = UAVCAN_NODE_MODE_OPERATIONAL;
+						break;
+					case 1:
+						current_node_mode = UAVCAN_NODE_MODE_INITIALIZATION;
+						break;
+					case 2:
+						current_node_mode = UAVCAN_NODE_MODE_MAINTENANCE;
+						break;
+					case 3:
+						current_node_mode = UAVCAN_NODE_MODE_SOFTWARE_UPDATE;
+						break;
+					default:
+						break;
+					}
+				}
+			}
+
+			mavlink_message_t tx_msg;
+
+			mavlink_msg_command_long_encode_chan(
 				msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
 
-			mav_send(&mav_heli_handle, &tx_msg);
+			mav_send(&mav_gw_sky_handle, &tx_msg);
+
+			break;
 		}
 
-		if (bl.flags & BL_FLAG_REBOOT) {
-			/* Delay for a short period to allow the ACK to be sent before
-			 * rebooting */
-			for (volatile uint32_t i = 0; i < 1000000; i++)
-				;
-			/* Reboot the system*/
-			HAL_NVIC_SystemReset();
+		break; // case Default
 		}
+	} // default
 
-		// mavlink_msg_file_transfer_protocol_encode_chan(
-		// 	msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
-
-		// mav_send(&mav_gw_sky_handle, &tx_msg);
-
-		break;
-	}
-	case MAVLINK_MSG_ID_NAMED_VALUE_FLOAT: {
-		mavlink_named_value_float_t data;
-
-		mavlink_msg_named_value_float_decode(msg, &data);
-
-		mavlink_msg_named_value_float_encode_chan(
-			msg->sysid, msg->compid, MAVLINK_COMM_0, &tx_msg, &data);
-
-		mav_send(&mav_gw_sky_handle, &tx_msg);
-		break;
-	}
-
-	default:
-		break;
-	}
-
+	} // switch (current_node_mode)
 	xSemaphoreGive(mutex_mav);
 }
 
@@ -1265,11 +1566,30 @@ static void mav_gs_mp_recv_cb(mav_t* mav, mavlink_message_t* msg, void* arg)
 
 static void timer_mav_hb_cb(TimerHandle_t xTimer)
 {
+	MAV_STATE current_node_mode_mav;
+
+	switch (current_node_mode) {
+	case UAVCAN_NODE_MODE_OPERATIONAL:
+		current_node_mode_mav = MAV_STATE_ACTIVE;
+		break;
+	case UAVCAN_NODE_MODE_INITIALIZATION:
+		current_node_mode_mav = MAV_STATE_BOOT;
+		break;
+	case UAVCAN_NODE_MODE_MAINTENANCE:
+		current_node_mode_mav = MAV_STATE_STANDBY;
+		break;
+	case UAVCAN_NODE_MODE_SOFTWARE_UPDATE:
+		current_node_mode_mav = MAV_STATE_CRITICAL;
+		break;
+	default:
+		break;
+	}
+
 	mavlink_heartbeat_t mav_hb = {.type = MAV_TYPE_GENERIC,
 								  .autopilot = MAV_AUTOPILOT_GENERIC,
 								  .base_mode = 0,
 								  .custom_mode = 0,
-								  .system_status = MAV_STATE_ACTIVE};
+								  .system_status = current_node_mode_mav};
 
 	xQueueSendToBack(queue_mav_hb, &mav_hb, 0);
 }

@@ -240,6 +240,8 @@ bl_status_t bl_save_boot_info(bl_t* bl)
 	boot_info.bl_boot_flags = bl->flags;
 	boot_info.bl_crc[0] = bl->crc[0];
 	boot_info.bl_crc[1] = bl->crc[1];
+	boot_info.bl_crc[2] = bl->crc[2];
+	boot_info.bl_crc[3] = bl->crc[3];
 
 	iap_hal_sector_num_t settings_sector =
 		HAL_IAP_GetSectorNumber(BL_START_ADDR_OF_SETTINGS_REGION);
@@ -296,6 +298,11 @@ bl_status_t bl_verify_file_crc(bl_t* bl, uint32_t received_crc)
 	for (uint32_t i = 0; i < bl->size_of_new_firmware; i++) {
 		crc = (crc >> 8) ^ crc32_table[(crc ^ data_ptr[i]) & 0xFF];
 	}
+
+	bl->crc[0] = (crc >> 24) & 0xFF;
+	bl->crc[1] = (crc >> 16) & 0xFF;
+	bl->crc[2] = (crc >> 8) & 0xFF;
+	bl->crc[3] = crc & 0xFF;
 
 	return (crc == received_crc) ? BL_STATUS_SUCCESS : BL_STATUS_INVALID_CRC;
 }

@@ -375,7 +375,6 @@ add_custom_command(TARGET ${EXECUTABLE}
 	COMMAND arm-none-eabi-objcopy -O binary ${EXECUTABLE} ${ROOT_DIR_NAME}.bin
 	COMMAND ${PYTHON_EXECUTABLE} ${LSM_SOURCE_DIR}/scripts/prepend_fw_header.py
 		${ROOT_DIR_NAME}.bin ${ROOT_DIR_NAME}-fw.bin
-		--device-id 1
 		--version ${GIT_TAG}
 		--git-hash ${GIT_HASH}
 		--git-tag ${GIT_TAG}
