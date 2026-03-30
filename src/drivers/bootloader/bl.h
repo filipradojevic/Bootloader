@@ -71,7 +71,7 @@ extern "C"
 		uint32_t boot_request_flag;
 		uint32_t size_of_firmware;
 		uint32_t boot_flags;
-		uint32_t crc[2];
+		uint8_t crc[4];
 	} bl_boot_info_t;
 
 	typedef enum bl_parser_state_e
@@ -99,7 +99,7 @@ extern "C"
 		uint8_t len;
 		uint8_t payload_side;
 		uint8_t status_sector;
-		uint8_t crc[2];
+		uint8_t crc[4];
 	} bl_t;
 
 	typedef struct __attribute__((packed))

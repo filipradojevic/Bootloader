@@ -310,15 +310,14 @@ bl_status_t Bootloader_Verify_Message_Crc(bl_t *bl, uint32_t received_crc)
 
 bl_status_t Bootloader_Verify_File_Crc(bl_t *bl, uint32_t received_crc)
 {
-	uint32_t crc = 0xFFFFFFFF;
+	uint32_t crc = 0x00000000;
 	uint8_t *data_ptr = (uint8_t *)START_ADDR_OF_UPDATE_REGION;
 
-	// Calculate CRC from beginning of UPDATE_REGION for entire firmware size
+	/* CRC-32 over the entire firmware image in flash */
 	for (uint32_t i = 0; i < bl->size_of_new_firmware; i++)
 	{
 		crc = (crc >> 8) ^ crc32_table[(crc ^ data_ptr[i]) & 0xFF];
 	}
-	crc ^= 0xFFFFFFFF; // Final XOR
 
 	if (crc == received_crc)
 	{
